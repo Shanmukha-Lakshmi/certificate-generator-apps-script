@@ -1,0 +1,172 @@
+<script>
+  const state = { activeSource: 'sheet', parsedRows: [] };
+
+  // --- UI Helpers ---
+  function setupToggle(btnId, boxId) {
+    const btn = document.getElementById(btnId);
+    const box = document.getElementById(boxId);
+    btn.addEventListener('click', () => {
+      const isHidden = box.classList.toggle('hidden');
+      btn.classList.toggle('bg-blue-600', !isHidden);
+      btn.classList.toggle('text-white', !isHidden);
+      btn.classList.toggle('bg-slate-200', isHidden);
+      btn.classList.toggle('text-slate-600', isHidden);
+    });
+  }
+
+  function switchSource(type) {
+    state.activeSource = type;
+    const active = ['bg-blue-600', 'text-white', 'border-blue-600'];
+    const inactive = ['bg-slate-50', 'text-slate-600', 'border-slate-300'];
+    const sheetTab = document.getElementById('tabSheet');
+    const csvTab = document.getElementById('tabCsv');
+
+    sheetTab.classList.remove(...(type === 'sheet' ? inactive : active));
+    sheetTab.classList.add(...(type === 'sheet' ? active : inactive));
+    csvTab.classList.remove(...(type === 'csv' ? inactive : active));
+    csvTab.classList.add(...(type === 'csv' ? active : inactive));
+
+    document.getElementById('sheetInputSection').classList.toggle('hidden', type !== 'sheet');
+    document.getElementById('csvInputSection').classList.toggle('hidden', type !== 'csv');
+  }
+
+  function setStatus(type, message) {
+    const styles = {
+      success: 'bg-green-100 text-green-800',
+      error: 'bg-red-100 text-red-800',
+      loading: 'bg-sky-100 text-sky-800'
+    };
+    const status = document.getElementById('status');
+    status.className = `mt-4 p-3 rounded-md text-sm whitespace-pre-line ${styles[type] || ''}`;
+    status.innerText = message;
+  }
+
+  function updateProgress(current, total) {
+    document.getElementById('progressContainer').classList.remove('hidden');
+    const pct = total === 0 ? 0 : Math.round((current / total) * 100);
+    document.getElementById('progressBar').style.width = `${pct}%`;
+  }
+
+  // --- Data Parsing Helpers ---
+  function extractId(val) {
+    val = val.trim();
+    const match = val.match(/\/d\/([a-zA-Z0-9_-]+)/) || val.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+    return match ? match[1] : val;
+  }
+
+  function parseCsvText(text) {
+    const lines = text.trim().split(/\r\n|\n/);
+    if (lines.length < 2) return null;
+    const clean = (cell) => cell.trim().replace(/^["']|["']$/g, '');
+    const headers = lines[0].split(',').map(clean);
+    const rows = lines.slice(1)
+      .filter(line => line.trim())
+      .map(line => {
+        const values = line.split(',').map(clean);
+        return Object.fromEntries(headers.map((h, i) => [h, values[i] || '']));
+      });
+    return { headers, rows };
+  }
+
+  function populateDetectedTags(headers, rows) {
+    state.parsedRows = rows;
+    const preview = document.getElementById('tagPreview');
+    preview.classList.remove('hidden');
+    preview.innerHTML = `<strong>Found ${rows.length} rows. Available Tags:</strong> ` +
+      headers.map(h => `<span class="inline-block bg-slate-200 px-2 py-0.5 rounded m-0.5 font-mono text-[11px]">{{${h}}}</span>`).join(' ');
+
+    const emailSelect = document.getElementById('emailColumnSelect');
+    emailSelect.innerHTML = headers
+      .map(h => `<option value="${h}" ${h.toLowerCase().includes('email') ? 'selected' : ''}>${h}</option>`)
+      .join('');
+
+    const nameSelect = document.getElementById('nameColumnSelect');
+    nameSelect.innerHTML = headers
+      .map(h => `<option value="${h}" ${h.toLowerCase().includes('name') ? 'selected' : ''}>${h}</option>`)
+      .join('');
+
+    document.getElementById('columnSelectors').classList.remove('hidden');
+  }
+
+  // --- Promise wrapper for sequential row processing ---
+  function sendSingleRow(config, row) {
+    return new Promise((resolve) => {
+      google.script.run
+        .withSuccessHandler(resolve)
+        .withFailureHandler(err => resolve({ success: false, error: err.message }))
+        .processSingleCertificate(config, row);
+    });
+  }
+
+  // --- Event Listeners ---
+  setupToggle('slideInfoBtn', 'slideGuideBox');
+  setupToggle('sheetInfoBtn', 'sheetGuideBox');
+
+  document.getElementById('fetchSheetBtn').addEventListener('click', function () {
+    const sheetUrl = document.getElementById('sheetUrl').value.trim();
+    if (!sheetUrl) return alert('Please paste a Google Sheets URL or ID first.');
+
+    this.disabled = true;
+    this.innerText = 'Loading...';
+    const reset = () => { this.disabled = false; this.innerText = 'Load Columns from Sheet'; };
+
+    google.script.run
+      .withSuccessHandler(res => { reset(); populateDetectedTags(res.headers, res.rows); })
+      .withFailureHandler(err => { reset(); alert(err.message); })
+      .fetchSheetData(sheetUrl);
+  });
+
+  document.getElementById('csvFileInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      const parsed = parseCsvText(evt.target.result);
+      if (parsed) populateDetectedTags(parsed.headers, parsed.rows);
+    };
+    reader.readAsText(file);
+  });
+
+  document.getElementById('uploadForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const total = state.parsedRows.length;
+    if (total === 0) return alert('Please load a Google Sheet or upload a CSV first.');
+
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true;
+
+    const config = {
+      slideId: extractId(document.getElementById('slideId').value),
+      folderId: extractId(document.getElementById('folderId').value),
+      emailSubject: document.getElementById('emailSubject').value,
+      senderName: document.getElementById('senderName').value,
+      nameColumn: document.getElementById('nameColumnSelect').value,
+      emailColumn: document.getElementById('emailColumnSelect').value
+    };
+
+    let successCount = 0;
+    const errors = [];
+    updateProgress(0, total);
+
+    for (let i = 0; i < total; i++) {
+      const row = state.parsedRows[i];
+      const displayName = (row[config.nameColumn] || `Row ${i + 1}`).toString().trim();
+      setStatus('loading', `Processing ${i + 1} of ${total}: ${displayName}... Please keep this tab open.`);
+
+      const res = await sendSingleRow(config, row);
+      if (res.success) {
+        successCount++;
+      } else {
+        errors.push(res.error);
+      }
+      updateProgress(i + 1, total);
+    }
+
+    btn.disabled = false;
+    if (errors.length === 0) {
+      setStatus('success', `Success! All ${successCount} certificates generated and emailed.`);
+    } else {
+      setStatus('error', `Finished: ${successCount} sent, ${errors.length} failed.\n${errors.join('\n')}`);
+    }
+  });
+</script>
