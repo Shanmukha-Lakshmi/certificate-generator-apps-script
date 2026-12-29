@@ -21,7 +21,7 @@ A standalone **Google Apps Script** web application that automates bulk certific
 ├── Code.gs          # Backend logic, include() helper, and Workspace API calls
 ├── Index.html       # UI markup styled with Tailwind CSS (Play CDN)
 ├── Script.html      # Frontend logic, CSV parsing, sequential batch loop, & progress UI
-├── appsscript.json  # OAuth scopes & Web App manifest
+├── appsscript.json  # Runtime config & Web App deployment manifest
 └── README.md
 ```
 
@@ -60,16 +60,19 @@ A standalone **Google Apps Script** web application that automates bulk certific
    - `Script.html` (HTML file)
 3. *(Optional / Recommended)* Enable the manifest file: Go to **Project Settings** (gear icon) → check **Show "appsscript.json" manifest file in editor**, then copy the contents of [`appsscript.json`](./appsscript.json) into it.
 
-### 2. Authorize Scopes
-1. In the Apps Script editor, select `authorizeGmailScope` from the function dropdown and click **Run** once.
+### 2. Authorize Scopes (Optional for First Run)
+1. In the Apps Script editor, select `authorizeScopes` from the function dropdown and click **Run** once.
 2. Approve the requested permissions for Gmail, Drive, Slides, and Sheets.
+*(With `USER_ACCESSING` enabled, each user who opens the Web App will be prompted to authorize these scopes with their own Google account.)*
 
 ### 3. Deploy as a Web App
 1. Click **Deploy** (top right) → **New deployment**.
 2. Select type: **Web app**.
-3. Set **Execute as:** `Me`.
-4. Set **Who has access:** `Only myself` (or as needed).
-5. Click **Deploy** and open the Web App URL.
+3. Set **Execute as:** `User accessing the web app` (`USER_ACCESSING`).
+4. Set **Who has access:** `Anyone with a Google account` (`ANYONE`).
+5. Click **Deploy** and share the Web App URL.
+
+> **Note:** Because the app runs as the user accessing it, each user must have access to their own Google Slides template, destination Drive folder, and Google Sheet (or upload a local CSV). Emails are sent directly from their own Gmail account.
 
 > **Developer Tip:** When testing code or UI updates, use the **`/dev` test deployment URL** (`Deploy → Test deployments`) to see changes immediately without hitting cached production deployments.
 

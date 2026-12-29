@@ -32,17 +32,7 @@ function processSingleCertificate(config, row) {
   if (!recipientEmail) {
     return {
       success: false,
-      error: `Skipped row (${primaryName}): No email found in column "${emailField}"`
-    };
-  }
-
-  let tempCopy = null;
-  try {
-    const targetFolder = DriveApp.getFolderById(config.folderId.trim());
-    const templateFile = DriveApp.getFileById(config.slideId.trim());
-
-    // 1. Create a temporary presentation copy
-    tempCopy = templateFile.makeCopy(`${primaryName} - Temp Cert`, targetFolder);
+      error: `Skipped row (${primaryName}): No email found in column "${emailField}"` }; }  let tempCopy = null; try { const targetFolder = DriveApp.getFolderById(config.folderId.trim()); const templateFile = DriveApp.getFileById(config.slideId.trim());  // 1. Create a temporary presentation copy tempCopy = templateFile.makeCopy(`${primaryName} - Temp Cert`, targetFolder);
     const tempDeck = SlidesApp.openById(tempCopy.getId());
 
     // 2. Replace only non-empty, non-email columns to save Slides API calls
@@ -57,11 +47,7 @@ function processSingleCertificate(config, row) {
 
     // 3. Export as PDF and save to Drive
     const pdfBlob = tempCopy.getAs(MimeType.PDF);
-    pdfBlob.setName(`Certificate_${primaryName.replace(/\s+/g, '_')}.pdf`);
-    targetFolder.createFile(pdfBlob);
-
-    // 4. Send Email (PDF attached directly, no DriveApp.setSharing needed)
-    const bodyText = `Dear ${primaryName},\n\nPlease find your personalized certificate attached.`;
+    pdfBlob.setName(`Certificate_${primaryName.replace(/\s+/g, '_')}.pdf`); targetFolder.createFile(pdfBlob);  // 4. Send Email (PDF attached directly, no DriveApp.setSharing needed) const bodyText = `Dear ${primaryName},\n\nPlease find your personalized certificate attached.`;
     GmailApp.sendEmail(recipientEmail, config.emailSubject || 'Your Certificate', bodyText, {
       name: config.senderName || 'Certificates Team',
       attachments: [pdfBlob]
@@ -72,7 +58,7 @@ function processSingleCertificate(config, row) {
   } catch (err) {
     return {
       success: false,
-      error: `${primaryName} (${recipientEmail}): ${err.message}`
+      error: `${primaryName} (${recipientEmail}):${err.message}`
     };
   } finally {
     // 5. Always clean up the temporary presentation
@@ -120,10 +106,11 @@ function fetchSheetData(sheetUrlOrId) {
 /**
  * Run once manually from the editor to trigger OAuth consent prompts.
  */
-function authorizeGmailScope() {
+function authorizeScopes() {
   GmailApp.getDrafts();
   DriveApp.getRootFolder();
-  SlidesApp.getActivePresentation();
-  SpreadsheetApp.getActiveSpreadsheet();
+  // Mentioning these services triggers their OAuth scopes without needing an active file
+  SlidesApp;
+  SpreadsheetApp;
   Logger.log("All scopes authorized!");
 }
